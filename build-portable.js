@@ -28,7 +28,7 @@ const filesToCopy = [
 // Folders to copy (app code only, not resources - those go via extra-resource)
 const foldersToCopy = ["backend", "public"];
 
-// Folders to copy as extra-resources (handled by electron-packager)
+// Folders to copy as extra-resources (handled manually to avoid symlinks)
 const extraResources = ["bin", "assets"];
 
 function copyFileSync(src, dest) {
@@ -107,12 +107,6 @@ try {
   // Step 4: Run electron-packager from staging directory
   console.log("📦 Step 4: Packaging with electron-packager...");
 
-  // Build extra-resource flags
-  const extraResourceFlags = extraResources
-    .filter((res) => fs.existsSync(path.join(projectDir, res)))
-    .map((res) => `--extra-resource="${path.join(projectDir, res)}"`)
-    .join(" ");
-
   // Get electron version from package.json
   const pkg = JSON.parse(
     fs.readFileSync(path.join(projectDir, "package.json"), "utf8"),
@@ -133,7 +127,6 @@ try {
     "--overwrite",
     '--asar.unpackDir="node_modules/{auto-launch,winreg,untildify}"',
     `--icon="${iconPath}"`,
-    extraResourceFlags,
   ].join(" ");
 
   console.log(`   Running: ${packagerCmd}`);
@@ -144,6 +137,22 @@ try {
     shell: true,
   });
   console.log("✅ Packaging complete\n");
+
+  // Step 4.5: Manually copy extra resources to ensure they are real folders (not symlinks)
+  // This fixes the "unsafe absolute path symbolic link" warning and ENOENT errors on user machines
+  console.log("📂 Step 4.5: Manually copying extra resources...");
+  const appOutDir = path.join(distDir, `${productName}-win32-x64`);
+  const resourcesDir = path.join(appOutDir, "resources");
+
+  for (const res of extraResources) {
+    const srcPath = path.join(projectDir, res);
+    const destPath = path.join(resourcesDir, res);
+    if (fs.existsSync(srcPath)) {
+      console.log(`   ✓ Copying ${res}/ to resources/`);
+      copyFolderSync(srcPath, destPath);
+    }
+  }
+  console.log("");
 
   // Step 5: Set icon
   console.log("🔧 Step 5: Setting icon...");
